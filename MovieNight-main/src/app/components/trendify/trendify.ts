@@ -1,0 +1,124 @@
+import { Component, OnInit } from '@angular/core';
+import { NgClass } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { MovieService } from '../../services/movie';
+import { WishlistService } from '../../services/wishlist';
+
+@Component({
+  selector: 'app-trendify',
+  standalone: true,
+  imports: [NgClass, FormsModule],
+  templateUrl: './trendify.html',
+  styleUrl: './trendify.css'
+})
+export class TrendifyComponent implements OnInit {
+  movies: any[] = [];
+  searchQuery = '';
+  page = 1;
+  totalPages = 1;
+
+  constructor(
+    private movieService: MovieService,
+    private wishlist: WishlistService,
+    private router: Router
+  ) {}
+
+  ngOnInit() {
+    this.loadMovies();
+  }
+
+  // Load movies from backend with server-side search + pagination
+  loadMovies(page: number = this.page) {
+    const params: any = { page, sort: 'rating_desc' };
+    if (this.searchQuery.trim()) {
+      params.q = this.searchQuery.trim();
+    }
+
+    this.movieService.getMovies(params).subscribe({
+      next: (data) => {
+        this.movies = data?.items || [];
+        this.totalPages = data?.totalPages || 1;
+        this.page = page;
+      },
+      error: (error) => {
+        console.error('Error fetching trending movies:', error);
+        this.movies = [];
+        this.totalPages = 1;
+      }
+    });
+  }
+
+  onSearchChange() {
+    // Reset to first page and fetch with query so search works across all pages
+    this.page = 1;
+    this.loadMovies(1);
+  }
+
+  truncateDescription(text: string, wordLimit: number = 10): string {
+    if (!text) return '';
+    const words = text.split(' ');
+    if (words.length <= wordLimit) return text;
+    return words.slice(0, wordLimit).join(' ') + '...';
+  }
+
+  prevPage() {
+    if (this.page > 1) this.loadMovies(this.page - 1);
+  }
+
+  nextPage() {
+    if (this.page < this.totalPages) this.loadMovies(this.page + 1);
+  }
+
+  goToPage(pageNum: number) {
+    if (pageNum >= 1 && pageNum <= this.totalPages) {
+      this.loadMovies(pageNum);
+    }
+  }
+
+  getPageNumbers(): number[] {
+    const pages: number[] = [];
+    const maxVisible = 5;
+    let start = Math.max(1, this.page - Math.floor(maxVisible / 2));
+    let end = Math.min(this.totalPages, start + maxVisible - 1);
+
+    if (end - start + 1 < maxVisible) {
+      start = Math.max(1, end - maxVisible + 1);
+    }
+
+    for (let i = start; i <= end; i++) {
+      pages.push(i);
+    }
+    return pages;
+  }
+
+  toggleWishlist(movie: any) {
+    if (movie && movie.tconst) {
+      this.wishlist.toggle(movie.tconst).subscribe();
+    }
+  }
+
+  isWishlisted(movie: any) {
+    return movie && movie.tconst ? this.wishlist.isInWishlist(movie.tconst) : false;
+  }
+
+  onImageError(event: Event) {
+    const img = event.target as HTMLImageElement;
+    img.src = 'https://via.placeholder.com/500x750/1a1a1a/fbbf24?text=No+Image';
+  }
+
+  createSlug(title: string): string {
+    return title
+      .toLowerCase()
+      .replace(/[^a-z0-9\s-]/g, '')
+      .replace(/\s+/g, '-')
+      .replace(/-+/g, '-')
+      .trim();
+  }
+
+  goToMovieDetails(movieId: string, title: string) {
+    const slug = this.createSlug(title);
+    this.router.navigate(['/movie', movieId, slug]);
+  }
+}
